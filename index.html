@@ -165,10 +165,14 @@ footer{padding:0 var(--pad);overflow:clip}
 .stage.worn .model{opacity:1;transform:none}
 .stage.worn #imgA,.stage.worn #imgB{opacity:0;transition:opacity .3s ease}
 #imgA,#imgB{transition:opacity .4s ease}
-.views{display:flex;justify-content:center;gap:22px;margin-top:14px;font-size:11.5px;letter-spacing:.16em;text-transform:uppercase}
-.views button{position:relative;padding:6px 0;opacity:.6;transition:opacity .2s ease}
-.views button[aria-pressed="true"]{opacity:1}
-.views button[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor}
+.stage .arr{position:absolute;top:calc(50% - 22px);z-index:2;width:44px;height:44px;display:grid;place-items:center;opacity:.85;transition:opacity .2s ease,transform .25s var(--ease-out)}
+.stage .arr svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.2;filter:drop-shadow(0 1px 6px rgba(40,25,24,.35))}
+.stage .prev{left:2px}.stage .next{right:2px}
+@media (hover:hover){.stage .arr:hover{opacity:1}.stage .prev:hover{transform:translateX(-3px)}.stage .next:hover{transform:translateX(3px)}}
+.stage .arr:active{transform:scale(.9)}
+.pdots{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.pdots i{width:5px;height:5px;border-radius:50%;background:#fff;opacity:.35;transition:opacity .3s ease,transform .3s var(--ease-out)}
+.pdots i.on{opacity:1;transform:scale(1.3)}
 .filters{display:flex;gap:20px;flex-wrap:wrap;font-size:12px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:10px}
 .filters button{padding:6px 0;opacity:.62;transition:opacity .2s ease}
 .filters button[aria-pressed="true"]{opacity:1}
@@ -363,7 +367,7 @@ footer{padding:0 var(--pad);overflow:clip}
     <button type="button" class="u r cartBtn" aria-controls="drawer" aria-expanded="false">Carrello (<span class="count num">0</span>)</button>
   </div>
   <div class="pdp-in">
-    <div class="stage-wrap"><div class="stage" id="stage"><img id="imgA" alt=""><img id="imgB" class="next" alt="" aria-hidden="true" style="visibility:hidden"><img id="imgM" class="model" alt="Indossato dalla modella"></div><div class="views" id="pViews" role="group" aria-label="Foto"><button type="button" aria-pressed="true">Prodotto</button><button type="button" aria-pressed="false">Indossato</button></div></div>
+    <div class="stage-wrap"><div class="stage" id="stage"><img id="imgA" alt=""><img id="imgB" class="next" alt="" aria-hidden="true" style="visibility:hidden"><img id="imgM" class="model" alt="Indossato dalla modella"><button type="button" class="arr prev" id="pPrev" aria-label="Foto precedente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button><button type="button" class="arr next" id="pNext" aria-label="Foto successiva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button></div><div id="pViews"><div class="pdots" aria-hidden="true"><i></i><i></i></div></div></div>
     <div class="pdp-info">
       <button type="button" class="crumb u" id="pCrumb"></button>
       <h2 id="pName"></h2>
@@ -506,11 +510,15 @@ $('.brand').addEventListener('click',e=>{e.preventDefault();closeMenu();if(lenis
 /* ---------- Product page ---------- */
 const pdp=$('#pdp'), imgA=$('#imgA'), imgB=$('#imgB'), stage=$('#stage');
 let cur=null, ci=0, wipeT=null, wipeR=0, wipeTo=null, pushed=false, lastFocus=null;
+let view=0;
 function setView(v){
-  $$('#pViews button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===v)));
-  stage.classList.toggle('worn',v===1);
+  view=v; stage.classList.toggle('worn',v===1);
+  $$('#pViews .pdots i').forEach((d,k)=>d.classList.toggle('on',k===v));
 }
-$$('#pViews button').forEach((b,k)=>b.addEventListener('click',()=>setView(k)));
+$('#pPrev').addEventListener('click',()=>setView(view?0:1));
+$('#pNext').addEventListener('click',()=>setView(view?0:1));
+let sx=null; stage.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+stage.addEventListener('touchend',e=>{if(sx===null||$('#pViews').hidden)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>40)setView(view?0:1);},{passive:true});
 function setColor(i,animate){
   if(animate&&stage.classList.contains('worn')) setView(0);
   const id=cur; if(i===ci&&animate) return;
@@ -550,7 +558,7 @@ function fill(id,c){
   const others=col.items.filter(x=>x!==id).sort((a,b)=>(P[b].c===p.c)-(P[a].c===p.c)).slice(0,3);
   $('#moreGrid').innerHTML=others.map(x=>cardHTML(x,true)).join('');
   const multi=COLORS[id].length>1; $('#pSw').hidden=!multi;
-  const hasM=!!MODEL[id]; $('#pViews').hidden=!hasM; setView(0);
+  const hasM=!!MODEL[id]; $('#pViews').hidden=!hasM; $('#pPrev').hidden=$('#pNext').hidden=!hasM; setView(0);
   if(hasM) $('#imgM').src=MODEL[id];
   $$('#moreGrid [data-open]').forEach(b=>b.addEventListener('click',()=>{fill(b.dataset.open,0);pdp.scrollTo({top:0,behavior:reduce?'auto':'smooth'});if(pushed)history.replaceState(null,'','#p-'+cur);}));
 }
@@ -642,6 +650,7 @@ $('#dClose').addEventListener('click',closeCart);
 scrim.addEventListener('click',closeCart);
 function trap(e,box){const f=$$('button:not([disabled]),select,input,summary,a[href]',box).filter(x=>x.offsetParent!==null); if(!f.length)return; const a=f[0], z=f[f.length-1]; if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();} else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}}
 addEventListener('keydown',e=>{
+  if(pdp.classList.contains('on')&&!drawer.classList.contains('on')&&!$('#pViews').hidden&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){setView(view?0:1);}
   if(e.key==='Escape'){ if(closeCart())return; if(pdp.classList.contains('on')){closeP(false);return;} closeMenu(); }
   if(e.key==='Tab'){ if(drawer.classList.contains('on')) trap(e,drawer); else if(pdp.classList.contains('on')) trap(e,pdp); }
 });
