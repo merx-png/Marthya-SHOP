@@ -161,9 +161,6 @@ footer{padding:0 var(--pad);overflow:clip}
 .stage-wrap{position:sticky;top:76px}
 .stage{position:relative;aspect-ratio:3/4;max-height:calc(100svh - 150px);margin:0 auto}
 .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-@property --p{syntax:'<percentage>';inherits:false;initial-value:0%}
-.stage .next{--p:0%;-webkit-mask-image:linear-gradient(to bottom,#000 calc(var(--p) - 22%),transparent var(--p));mask-image:linear-gradient(to bottom,#000 calc(var(--p) - 22%),transparent var(--p))}
-.stage .next.go{--p:122%;transition:--p .85s var(--ease-wipe)}
 .stage .model{opacity:0;object-fit:cover;border-radius:4px;transform:scale(1.03);transition:opacity .5s var(--ease-out),transform .8s var(--ease-out)}
 .stage.worn .model{opacity:1;transform:none}
 .stage.worn #imgA,.stage.worn #imgB{opacity:0;transition:opacity .3s ease}
@@ -366,7 +363,7 @@ footer{padding:0 var(--pad);overflow:clip}
     <button type="button" class="u r cartBtn" aria-controls="drawer" aria-expanded="false">Carrello (<span class="count num">0</span>)</button>
   </div>
   <div class="pdp-in">
-    <div class="stage-wrap"><div class="stage" id="stage"><img id="imgA" alt=""><img id="imgB" class="next" alt="" aria-hidden="true"><img id="imgM" class="model" alt="Indossato dalla modella"></div><div class="views" id="pViews" role="group" aria-label="Foto"><button type="button" aria-pressed="true">Prodotto</button><button type="button" aria-pressed="false">Indossato</button></div></div>
+    <div class="stage-wrap"><div class="stage" id="stage"><img id="imgA" alt=""><img id="imgB" class="next" alt="" aria-hidden="true" style="visibility:hidden"><img id="imgM" class="model" alt="Indossato dalla modella"></div><div class="views" id="pViews" role="group" aria-label="Foto"><button type="button" aria-pressed="true">Prodotto</button><button type="button" aria-pressed="false">Indossato</button></div></div>
     <div class="pdp-info">
       <button type="button" class="crumb u" id="pCrumb"></button>
       <h2 id="pName"></h2>
@@ -508,7 +505,7 @@ $('.brand').addEventListener('click',e=>{e.preventDefault();closeMenu();if(lenis
 
 /* ---------- Product page ---------- */
 const pdp=$('#pdp'), imgA=$('#imgA'), imgB=$('#imgB'), stage=$('#stage');
-let cur=null, ci=0, wipeT=null, pushed=false, lastFocus=null;
+let cur=null, ci=0, wipeT=null, wipeR=0, wipeTo=null, pushed=false, lastFocus=null;
 function setView(v){
   $$('#pViews button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===v)));
   stage.classList.toggle('worn',v===1);
@@ -522,10 +519,19 @@ function setColor(i,animate){
   const cn=$('#cName'); cn.style.opacity=0; setTimeout(()=>{cn.textContent=c.name;cn.style.opacity=1;},reduce?0:160);
   imgA.alt=`${P[id].n}, ${c.name}`;
   clearTimeout(wipeT);
-  if(!animate||reduce){ imgA.src=src; imgB.classList.remove('go'); imgB.removeAttribute('src'); return; }
-  if(imgB.classList.contains('go')&&imgB.src) imgA.src=imgB.src;
-  imgB.classList.remove('go'); imgB.src=src; void imgB.offsetWidth; imgB.classList.add('go');
-  wipeT=setTimeout(()=>{imgA.src=src;imgB.classList.remove('go');},880);
+  cancelAnimationFrame(wipeR);
+  const clear=()=>{[imgA,imgB].forEach(el=>{el.style.webkitMaskImage=el.style.maskImage='';});imgB.style.visibility='hidden';};
+  if(!animate||reduce){ imgA.src=src; wipeTo=null; clear(); return; }
+  if(wipeTo) imgA.src=wipeTo;
+  wipeTo=src; imgB.src=src; imgB.style.visibility='visible';
+  const t0=performance.now(), D=850, ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+  const step=now=>{
+    const k=Math.min(1,Math.max(0,(now-t0)/D)), p=ease(k)*122, a=(p-22).toFixed(2)+'%', b=p.toFixed(2)+'%';
+    const mb=`linear-gradient(to bottom,#000 ${a},transparent ${b})`, ma=`linear-gradient(to bottom,transparent ${a},#000 ${b})`;
+    imgB.style.webkitMaskImage=imgB.style.maskImage=mb; imgA.style.webkitMaskImage=imgA.style.maskImage=ma;
+    if(k<1) wipeR=requestAnimationFrame(step); else { imgA.src=src; wipeTo=null; clear(); }
+  };
+  step(t0); wipeR=requestAnimationFrame(step);
 }
 function fill(id,c){
   cur=id; const p=P[id], col=collOf(id);
